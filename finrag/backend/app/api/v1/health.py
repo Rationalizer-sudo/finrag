@@ -5,11 +5,12 @@ from __future__ import annotations
 import time
 from typing import Any, Dict, List
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
+from sqlalchemy import inspect
 
 from app import __version__
 from app.api.deps import ContainerDep, DbSession, SettingsDep
-from app.db.session import check_connection
+from app.db.session import check_connection, get_engine
 from app.ingest.loaders import available_loaders
 from app.ingest.ocr import OcrEngine
 from app.rag.credibility import describe_formula
@@ -97,6 +98,36 @@ def health(
 def liveness() -> Dict[str, Any]:
     """不访问外部依赖的存活探针（供容器编排使用）。"""
     return {"status": "alive", "uptime_seconds": round(time.time() - _STARTED_AT, 1)}
+
+
+@router.get("/health/ready", summary="就绪探针")
+def readiness(response: Response) -> Dict[str, Any]:
+    """就绪探针：MySQL 可用（且已建表）才返回 200。
+
+    与 ``/health/live`` 的区别：live 只证明进程活着，ready 证明「能对外提供
+    业务服务」。docker-compose 的 backend healthcheck 用本接口，避免
+    「进程起来了但数据库没连上」时 frontend 仍然被拉起。
+    """
+    database = check_connection()
+    if not database.get("connected"):
+        response.status_code = 503
+        return {"status": "not-ready", "reason": "MySQL 不可用", "mysql": database}
+
+    tables: List[str] = []
+    try:
+        tables = inspect(get_engine()).get_table_names()
+    except Exception as exc:  # pragma: no cover - 依赖真实数据库
+        response.status_code = 503
+        return {"status": "not-ready", "reason": f"读取表清单失败：{exc}"}
+    if not tables:
+        response.status_code = 503
+        return {"status": "not-ready", "reason": "数据表尚未创建（sql/01_schema.sql 未执行）"}
+    return {
+        "status": "ready",
+        "uptime_seconds": round(time.time() - _STARTED_AT, 1),
+        "mysql": {"connected": True, "dialect": database.get("dialect"), "version": database.get("version")},
+        "tables": len(tables),
+    }
 
 
 @router.get(

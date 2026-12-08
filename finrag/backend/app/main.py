@@ -84,12 +84,18 @@ def _log_startup_diagnostics(settings: Settings) -> None:
         logger.error("请检查 .env 中的 MYSQL_* 配置，并确认 MySQL 服务已启动。")
 
     try:
-        vector = get_container().vector_store.health()
+        container = get_container()
+        vector = container.vector_store.health()
         if vector.get("connected"):
             logger.info(
                 "Milvus 连接正常：%s collection=%s 向量数=%s",
                 vector.get("uri"), vector.get("collection"), vector.get("vector_count"),
             )
+            if not vector.get("collection_exists"):
+                # 一键部署时自动建集合，省掉手工执行 scripts/init_milvus.py
+                logger.warning("Milvus 集合不存在，正在自动创建 ...")
+                container.vector_store.ensure_collection()
+                logger.info("Milvus 集合创建完成：%s", vector.get("collection"))
         else:
             logger.warning("Milvus 连接异常：%s", vector.get("error"))
     except Exception as exc:  # pragma: no cover

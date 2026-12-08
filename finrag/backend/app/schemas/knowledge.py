@@ -68,6 +68,14 @@ class TagOut(BaseModel):
     ref_count: int = 0
 
 
+class RelatedChunkOut(ChunkOut):
+    """条文关联查询结果（在条文基础上附带相关度与关联原因）。"""
+
+    score: float = Field(default=0.0, description="相关度 0~1（融合重排后）")
+    relation: str = Field(default="", description="关联原因：同文档 / 同业务条线 / 语义相关")
+
+
+
 class KnowledgeStats(BaseModel):
     """知识库总览。"""
 
@@ -161,6 +169,7 @@ class DocumentUpdateRequest(BaseModel):
 __all__ = [
     "DocumentOut",
     "ChunkOut",
+    "RelatedChunkOut",
     "TagOut",
     "KnowledgeStats",
     "IngestTextRequest",

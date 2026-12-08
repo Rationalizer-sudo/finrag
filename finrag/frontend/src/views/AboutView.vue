@@ -139,22 +139,26 @@ const targetRows = computed(() => {
     {
       name: '单次问答响应时间',
       target: `≤ ${responseTarget} ms`,
-      actual: '由问答页实时耗时标签展示',
-      ok: true,
+      actual: '问答页实时耗时标签展示',
+      // 该指标随模型、网络、检索量波动，不能写死为「达标」；以实测报告为准
+      ok: null,
+      status: '以实测为准',
       tip: '回答卡片上的耗时标签为黄色即表示超出预算'
     },
     {
       name: '回答准确率',
       target: `≥ ${(accuracyTarget * 100).toFixed(0)}%`,
-      actual: '由后端评测脚本按人工标注集计算',
-      ok: true,
-      tip: '依据 tests/ 下的评测用例统计命中率'
+      actual: '运行 scripts/eval_accuracy.py 生成 var/eval_report.json',
+      ok: null,
+      status: '待评测',
+      tip: '评测脚本按「检索命中 + 引用合规」口径统计，正式验收需人工复核'
     },
     {
       name: '单元测试覆盖率',
       target: `≥ ${(coverageTarget * 100).toFixed(0)}%`,
-      actual: 'pytest --cov 输出',
-      ok: true,
+      actual: 'coverage run / pytest --cov 输出',
+      ok: null,
+      status: '以测试报告为准',
       tip: '后端测试通过率与覆盖率'
     },
     {
@@ -350,8 +354,12 @@ onMounted(loadAll)
         <el-table-column prop="actual" label="实际情况" min-width="200" />
         <el-table-column label="状态" width="100" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.ok ? 'success' : 'warning'" size="small" effect="dark">
-              {{ row.ok ? '达标' : '待补齐' }}
+            <el-tag
+              :type="row.ok === null ? 'info' : row.ok ? 'success' : 'warning'"
+              size="small"
+              effect="dark"
+            >
+              {{ row.ok === null ? row.status || '未评测' : row.ok ? '达标' : '待补齐' }}
             </el-tag>
           </template>
         </el-table-column>

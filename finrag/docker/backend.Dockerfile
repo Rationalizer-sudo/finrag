@@ -119,10 +119,13 @@ WORKDIR /app/backend
 #          COPY requirements.txt /tmp/requirements/root-requirements.txt
 # -----------------------------------------------------------------------------
 ARG REQUIREMENTS_FILE=requirements.txt
+# pip 镜像源：国内构建默认走清华源，避免 pypi.org 过慢导致构建超时。
+# 境外构建可传 --build-arg PIP_INDEX_URL=https://pypi.org/simple
+ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 COPY requirements.txt /tmp/requirements/root-requirements.txt
 COPY backend/ /tmp/backend-src/
 RUN set -eux; \
-    python -m pip install --upgrade pip setuptools wheel; \
+    python -m pip install -i "$PIP_INDEX_URL" --upgrade pip setuptools wheel; \
     if [ "$REQUIREMENTS_FILE" = "backend/requirements.txt" ]; then \
         cp /tmp/backend-src/requirements.txt /tmp/requirements/selected.txt; \
     else \
@@ -130,7 +133,7 @@ RUN set -eux; \
     fi; \
     test -s /tmp/requirements/selected.txt; \
     echo "使用依赖清单: $REQUIREMENTS_FILE"; \
-    pip install -r /tmp/requirements/selected.txt; \
+    pip install -i "$PIP_INDEX_URL" --retries 5 --timeout 60 -r /tmp/requirements/selected.txt; \
     apt-get purge -y --auto-remove build-essential; \
     rm -rf /tmp/requirements /tmp/backend-src /root/.cache
 

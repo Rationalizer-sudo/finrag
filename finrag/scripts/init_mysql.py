@@ -85,7 +85,14 @@ def main() -> int:
     port = args.port or settings.mysql_port
     database = args.database or settings.mysql_db
     admin_user = args.admin_user or "root"
-    admin_password = args.admin_password if args.admin_password is not None else settings.mysql_password
+    # 默认用 MYSQL_ROOT_PASSWORD（root 建库），而不是业务账号的 MYSQL_PASSWORD——
+    # 后者没有 CREATE DATABASE 权限，docker compose exec 执行时会直接 Access denied。
+    if args.admin_password is not None:
+        admin_password = args.admin_password
+    elif admin_user == "root":
+        admin_password = settings.mysql_root_password or settings.mysql_password
+    else:
+        admin_password = settings.mysql_password
 
     kv("MySQL 地址", f"{host}:{port}")
     kv("目标数据库", database)

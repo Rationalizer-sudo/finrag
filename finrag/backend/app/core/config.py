@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     qwen_temperature: float = 0.1
     qwen_timeout: int = 60
     qwen_max_retries: int = 2
+    # 是否允许模型「思考」（推理链）。RAG 场景下答案必须严格依据检索到的条文，
+    # 关闭思考可显著降低首字与整体时延（实测 deepseek-v4.1-flash 由 1.7s 降到 0.9s），
+    # 是满足「问答响应 ≤ 2 秒」的关键开关；需要更强推理时可改为 true。
+    qwen_enable_thinking: bool = False
 
     # ------------------------------------------------------------- MySQL
     mysql_host: str = "127.0.0.1"
@@ -63,6 +67,8 @@ class Settings(BaseSettings):
     mysql_pool_size: int = 10
     mysql_max_overflow: int = 20
     mysql_echo: bool = False
+    # 仅用于 scripts/init_mysql.py 以 root 建库建表（Docker 初始化时由 mysql 镜像使用）
+    mysql_root_password: str = Field(default="", repr=False)
     # 测试用：直接指定完整连接串（如 sqlite:///:memory:），优先级高于上面各项
     database_url_override: str = ""
 

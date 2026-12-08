@@ -51,6 +51,7 @@ class QwenChatClient:
             "model": self.settings.qwen_chat_model,
             "temperature": self.settings.qwen_temperature,
             "timeout": self.settings.qwen_timeout,
+            "enable_thinking": self.settings.qwen_enable_thinking,
             "configured": self.is_configured(),
         }
 
@@ -75,14 +76,19 @@ class QwenChatClient:
             raise LLMServiceError("未安装 langchain-openai，无法调用对话模型") from exc
 
         logger.info("初始化通义千问对话模型 model=%s", self.settings.qwen_chat_model)
-        return ChatOpenAI(
-            model=self.settings.qwen_chat_model,
-            api_key=self.settings.dashscope_api_key,
-            base_url=self.settings.qwen_base_url,
-            temperature=self.settings.qwen_temperature,
-            timeout=self.settings.qwen_timeout,
-            max_retries=self.settings.qwen_max_retries,
-        )
+        kwargs: Dict[str, Any] = {
+            "model": self.settings.qwen_chat_model,
+            "api_key": self.settings.dashscope_api_key,
+            "base_url": self.settings.qwen_base_url,
+            "temperature": self.settings.qwen_temperature,
+            "timeout": self.settings.qwen_timeout,
+            "max_retries": self.settings.qwen_max_retries,
+        }
+        if not self.settings.qwen_enable_thinking:
+            # DashScope OpenAI 兼容端点支持 enable_thinking；关闭后不再生成推理链，
+            # 时延与 token 成本明显下降，符合 RAG「只依据条文作答」的场景。
+            kwargs["extra_body"] = {"enable_thinking": False}
+        return ChatOpenAI(**kwargs)
 
     # ---------------------------------------------------------- 消息转换
     @staticmethod

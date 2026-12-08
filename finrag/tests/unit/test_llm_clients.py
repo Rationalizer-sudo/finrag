@@ -82,6 +82,21 @@ class TestQwenChatClient(unittest.TestCase):
 
         self.assertEqual(QwenChatClient._extract_text(Response(), partial=True), "")
 
+    def test_thinking_disabled_by_default(self):
+        """默认关闭推理链：extra_body 传入 enable_thinking=False（时延优化）。"""
+        client = QwenChatClient(make_settings(**CONFIGURED))
+        self.assertFalse(client.status()["enable_thinking"])
+        self.assertEqual(client.model.extra_body, {"enable_thinking": False})
+
+    def test_thinking_can_be_enabled(self):
+        """显式开启推理链时不再注入 extra_body。"""
+        client = QwenChatClient(
+            make_settings(**{**CONFIGURED, "qwen_enable_thinking": True})
+        )
+        self.assertTrue(client.status()["enable_thinking"])
+        self.assertIn(client.model.extra_body, (None, {}))
+
+
 
 class TestQwenEmbedder(unittest.TestCase):
     """向量化客户端。"""

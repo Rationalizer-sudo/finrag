@@ -41,13 +41,11 @@ WORKDIR /build
 # 国内网络可启用 npm 镜像源（境外构建可删除该 RUN）
 RUN npm config set registry https://registry.npmmirror.com
 
-# 先拷贝依赖清单，利用层缓存：源码改动不会导致重新安装依赖
-COPY frontend/package.json ./package.json
-# 可选拷贝 package-lock.json（该文件可能尚未提交到仓库）：
-#   先 touch 一个占位文件，因此本层结束时 package-lock.json 一定存在；
-#   若构建上下文里确实有该文件，则被真实内容覆盖。
-RUN touch package-lock.json
-COPY frontend/package-lock.json ./package-lock.json
+# 先拷贝依赖清单，利用层缓存：源码改动不会导致重新安装依赖。
+# 【注意】这里用通配符 `package*.json`：Docker 的 COPY 遇到不存在的源文件会直接报错，
+# 而 package-lock.json 并非每个仓库都提交。通配符至少能匹配到 package.json，
+# 因此 lock 文件缺失时构建依然成功（随后退化为 npm install）。
+COPY frontend/package*.json ./
 
 # 有 lock 文件则用 npm ci（严格按 lock 安装，构建可复现）；
 # 没有 lock 文件时退化为 npm install 并打印告警，保证首次也能构建成功。

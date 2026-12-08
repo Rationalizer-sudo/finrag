@@ -1,0 +1,27 @@
+{
+  "name": "FinRAG 金融制度问答评测集（演示语料）",
+  "version": "1.0",
+  "note": "题目与期望文档基于 data/demo 的 60 篇合成演示制度文本编写；正式验收请替换为公开法规原文与人工标注答案。",
+  "items": [
+    {"id": 1, "question": "商业银行流动性风险压力测试多久开展一次？测试结果如何运用？", "expected_doc": "流动性风险管理", "expected_keywords": ["压力测试"]},
+    {"id": 2, "question": "证券公司开展投资银行业务应当遵循哪些基本原则？", "expected_doc": "投资银行业务", "expected_keywords": ["基本原则"]},
+    {"id": 3, "question": "保险公司偿付能力管理对培训有哪些要求？", "expected_doc": "偿付能力管理", "expected_keywords": ["培训"]},
+    {"id": 4, "question": "公开募集证券投资基金的运作有哪些要求？", "expected_doc": "公开募集证券投资基金运作", "expected_keywords": ["基金"]},
+    {"id": 5, "question": "非银行支付机构应当如何接受监督管理？", "expected_doc": "非银行支付机构监督管理", "expected_keywords": ["支付"]},
+    {"id": 6, "question": "金融机构客户身份识别的基本要求是什么？", "expected_doc": "客户身份识别", "expected_keywords": ["身份识别"]},
+    {"id": 7, "question": "商业银行资本管理办法的实施有哪些要求？", "expected_doc": "资本管理办法", "expected_keywords": ["资本"]},
+    {"id": 8, "question": "上市公司信息披露应当满足哪些要求？", "expected_doc": "上市公司信息披露", "expected_keywords": ["信息披露"]},
+    {"id": 9, "question": "人身保险产品信息披露有哪些规定？", "expected_doc": "人身保险产品信息披露", "expected_keywords": ["信息披露"]},
+    {"id": 10, "question": "私募投资基金的监督管理要求是什么？", "expected_doc": "私募投资基金监督管理", "expected_keywords": ["私募"]},
+    {"id": 11, "question": "支付机构客户备付金应当如何存管？", "expected_doc": "备付金", "expected_keywords": ["备付金"]},
+    {"id": 12, "question": "金融机构大额交易和可疑交易报告有哪些要求？", "expected_doc": "大额交易和可疑交易", "expected_keywords": ["可疑交易"]},
+    {"id": 13, "question": "商业银行内部控制应当如何开展？", "expected_doc": "商业银行内部控制", "expected_keywords": ["内部控制"]},
+    {"id": 14, "question": "证券公司融资融券业务有哪些规则？", "expected_doc": "融资融券", "expected_keywords": ["融资融券"]},
+    {"id": 15, "question": "保险资金运用管理有哪些要求？", "expected_doc": "保险资金运用", "expected_keywords": ["保险资金"]},
+    {"id": 16, "question": "基金管理公司合规管理有哪些要求？", "expected_doc": "合规管理", "expected_keywords": ["合规"]},
+    {"id": 17, "question": "银行卡收单业务管理有哪些要求？", "expected_doc": "银行卡收单", "expected_keywords": ["收单"]},
+    {"id": 18, "question": "证券投资者适当性管理有哪些要求？", "expected_doc": "投资者适当性", "expected_keywords": ["适当性"]},
+    {"id": 19, "question": "商业银行信贷资产风险分类有哪些要求？", "expected_doc": "信贷资产风险分类", "expected_keywords": ["风险分类"]},
+    {"id": 20, "question": "基金销售机构监督管理有哪些要求？", "expected_doc": "基金销售机构", "expected_keywords": ["销售"]}
+  ]
+}

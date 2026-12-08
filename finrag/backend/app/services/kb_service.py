@@ -22,6 +22,7 @@ from app.schemas.knowledge import (
     DocumentUpdateRequest,
     IngestTaskOut,
     IngestTextRequest,
+    RelatedChunkOut,
     TagOut,
 )
 from app.services.container import Container
@@ -248,6 +249,39 @@ class KnowledgeBaseService:
         db.flush()
         logger.info("文档 %s 的 %d 条条文时效字段已同步", document.id, len(chunks))
 
+        # 向量库里的 status/effective_ts/expiry_ts 是检索过滤字段，必须与 MySQL 保持一致，
+        # 否则「已废止条文仍会被召回」。Milvus 不支持只改标量，需整行 upsert。
+        if not chunks:
+            return
+        try:
+            from app.db.milvus_store import ClauseVector
+
+            vectors = self.container.embedder.embed_documents(
+                [item.content or "" for item in chunks]
+            )
+            rows = [
+                ClauseVector(
+                    pk=int(item.id),
+                    document_id=int(item.document_id),
+                    embedding=vector,
+                    chunk_index=int(item.chunk_index or 0),
+                    status=item.status or DocStatus.UNKNOWN.value,
+                    business_line=item.business_line or "",
+                    doc_type=item.doc_type or "",
+                    effective_ts=int(item.effective_ts or 0),
+                    expiry_ts=int(item.expiry_ts or 0),
+                    clause_no=item.clause_no or "",
+                )
+                for item, vector in zip(chunks, vectors)
+            ]
+            self.container.vector_store.upsert_clauses(rows)
+            logger.info("文档 %s 的 %d 条向量时效字段已同步", document.id, len(rows))
+        except Exception as exc:  # pragma: no cover - 依赖外部向量库/模型
+            logger.warning(
+                "向量库时效字段同步失败（MySQL 已更新，可稍后调用 /knowledge/vectors/rebuild）：%s",
+                exc,
+            )
+
     def delete_document(self, db: Session, document_id: int) -> Dict[str, Any]:
         """删除文档及其条文与向量。"""
         result = self.pipeline.remove_document(db, document_id)
@@ -295,6 +329,77 @@ class KnowledgeBaseService:
         if chunk is None:
             raise NotFoundError(f"条文 {chunk_id} 不存在")
         return chunk_to_out(chunk)
+
+    def related_chunks(
+        self,
+        db: Session,
+        chunk_id: int,
+        *,
+        limit: int = 5,
+        mode: Optional[str] = None,
+    ) -> List[RelatedChunkOut]:
+        """条文关联查询（课题要求的三种核心场景之一）。
+
+        以条文自身的主题与正文作为查询，走与问答相同的混合检索链路，
+        找回语义/关键词相关且现行有效的其他条文，并标注关联原因：
+
+        * ``同文档条文``：同一制度内的其他条款；
+        * ``同业务条线``：不同制度但同属银行/证券/保险等条线；
+        * ``语义/关键词相关``：跨条线的相关规定。
+        """
+        from app.retrieval.types import RetrievalFilters
+
+        chunk = repository.get_chunk(db, chunk_id)
+        if chunk is None:
+            raise NotFoundError(f"条文 {chunk_id} 不存在")
+
+        query = " ".join(
+            part for part in (chunk.article_title or "", (chunk.content or "")[:300]) if part
+        ).strip()
+        if not query:
+            return []
+
+        clauses = self.container.hybrid_retriever.retrieve(
+            db, query, top_k=int(limit) + 3, filters=RetrievalFilters(), mode=mode
+        )
+        results: List[RelatedChunkOut] = []
+        for item in clauses:
+            if item.chunk_id == chunk.id:
+                continue
+            if item.document_id == chunk.document_id:
+                relation = "同文档条文"
+            elif item.business_line and item.business_line == (chunk.business_line or ""):
+                relation = "同业务条线"
+            else:
+                relation = "语义/关键词相关"
+            results.append(
+                RelatedChunkOut(
+                    id=item.chunk_id,
+                    document_id=item.document_id,
+                    clause_no=item.clause_no,
+                    chapter=item.chapter,
+                    article_title=item.article_title,
+                    content=item.content,
+                    char_count=len(item.content or ""),
+                    status=item.status,
+                    effective_date=item.effective_date.isoformat()
+                    if item.effective_date
+                    else None,
+                    expiry_date=item.expiry_date.isoformat() if item.expiry_date else None,
+                    business_line=item.business_line,
+                    doc_type=item.doc_type,
+                    tags=list(item.tags),
+                    doc_title=item.doc_title,
+                    doc_no=item.doc_no,
+                    source_url=item.source_url,
+                    score=round(float(item.score), 4),
+                    relation=relation,
+                )
+            )
+            if len(results) >= int(limit):
+                break
+        logger.info("条文 %s 关联查询命中 %d 条", chunk_id, len(results))
+        return results
 
     def list_tags(
         self, db: Session, category: Optional[str] = None, limit: int = 100

@@ -65,13 +65,15 @@ services:
   # MySQL 8：结构化数据（制度文档、条文、问答历史、收藏）
   # ===========================================================================
   mysql:
-    image: mysql:8.0
+    image: mysql:8.0.36
     container_name: finrag-mysql
     restart: unless-stopped
     # 环境变量全部来自项目根目录的 .env（见 .env.example）
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${MYSQL_DB:-finrag}
+      # 库名固定为 finrag：sql/01_schema.sql 内置 CREATE DATABASE/USE finrag，
+      # 若允许用 MYSQL_DB 改名会出现「建表进 finrag、后端连新库」的分裂。
+      MYSQL_DATABASE: finrag
       MYSQL_USER: ${MYSQL_USER:-finrag}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中设置 MYSQL_PASSWORD}
       TZ: Asia/Shanghai
@@ -82,7 +84,7 @@ services:
       - --default-authentication-plugin=mysql_native_password
       - --explicit_defaults_for_timestamp=1
     ports:
-      - "3306:3306"
+      - "${MYSQL_HOST_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       # 首次启动（数据卷为空）时，MySQL 会自动按文件名顺序执行该目录下的 .sql
@@ -193,8 +195,8 @@ services:
     volumes:
       - milvus_data:/var/lib/milvus
     ports:
-      - "19530:19530"   # gRPC（pymilvus 连接端口）
-      - "9091:9091"     # 指标 / 健康检查端口
+      - "${MILVUS_HOST_PORT:-19530}:19530"   # gRPC（pymilvus 连接端口）
+      - "${MILVUS_METRICS_PORT:-9091}:9091"  # 指标 / 健康检查端口
     depends_on:
       etcd:
         condition: service_healthy
@@ -232,7 +234,8 @@ services:
       # ---- 覆盖 .env 中「本机开发」的值：容器内必须用服务名而非 127.0.0.1 ----
       MYSQL_HOST: mysql
       MYSQL_PORT: "3306"
-      MYSQL_DB: ${MYSQL_DB:-finrag}
+      # 与 mysql 服务的 MYSQL_DATABASE 保持一致（sql/01_schema.sql 固定建在 finrag 库）
+      MYSQL_DB: finrag
       MYSQL_USER: ${MYSQL_USER:-finrag}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中设置 MYSQL_PASSWORD}
       MYSQL_CHARSET: utf8mb4
@@ -252,7 +255,7 @@ services:
       TESSERACT_LANG: chi_sim+eng
       TZ: Asia/Shanghai
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     volumes:
       # 上传文件与语料（宿主机目录需可写，见文件顶部排障说明）
       - ./var/uploads:/app/var/uploads
@@ -263,10 +266,11 @@ services:
       milvus:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health/live"]
-      interval: 30s
+      # 就绪探针：MySQL 可用且已建表才返回 200；避免「进程活着但数据库没连上」被误判健康
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health/ready"]
+      interval: 15s
       timeout: 5s
-      retries: 3
+      retries: 10
       start_period: 60s
     networks:
       - finrag-net
@@ -290,7 +294,7 @@ services:
     environment:
       TZ: Asia/Shanghai
     ports:
-      - "80:80"
+      - "${FRONTEND_PORT:-80}:80"
     depends_on:
       backend:
         # 等 backend 健康后再起前端：保证首个页面请求就能拿到接口数据。

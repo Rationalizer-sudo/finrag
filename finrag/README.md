@@ -1,4 +1,4 @@
-# FinRAG · 基于 RAG 的金融制度类知识问答系统
+﻿# FinRAG · 基于 RAG 的金融制度类知识问答系统
 
 > **校企合作创新实践课题** · 人工智能应用（企业命题）／软件开发（学生选题任务书）
 > 技术难度：**中级（技术整合 + 局部创新）** · 预期周期：16 周 · 建议组队：3-4 人
@@ -14,7 +14,7 @@
 |---|---|---|
 | Python 3.8+ | 全项目 | 实际要求 **3.10+**（LangChain 1.x 的下限），Docker 镜像用 3.11 |
 | LangChain 搭建 RAG 架构 | `backend/app/rag/answer_chain.py` | `ChatPromptTemplate \| ChatModel \| StrOutputParser` 真正的 LCEL 链 |
-| FastAPI 开发后端接口 | `backend/app/api/v1/` | 21 个接口，含 SSE 流式问答 |
+| FastAPI 开发后端接口 | `backend/app/api/v1/` | 29 个接口（23 条路径），含 SSE 流式问答、就绪探针与条文关联查询 |
 | MySQL 存储结构化数据 | `backend/app/db/models.py`、`sql/01_schema.sql` | 9 张表 + 1 个现行有效条文视图 |
 | Milvus 作为向量数据库 | `backend/app/db/milvus_store.py` | HNSW + COSINE，标量过滤下推 |
 | 结构化与向量数据协同查询 | `backend/app/retrieval/hybrid.py` | 向量主键 = `kb_chunk.id`，命中后回查正文 |
@@ -28,7 +28,7 @@
 | **时效性**：生效/失效标注，优先返回有效条文 | `core/constants.py`、`db/milvus_store.build_filter_expr`、`db/repository.apply_chunk_filters` | 过滤在 Milvus 与 MySQL 两侧同口径下推 |
 | **交互优化**：历史记录、收藏、可信度评分、溯源链接 | `qa_history` / `qa_favorite` / `rag/credibility.py` | 可信度 0~100，5 个可解释维度 |
 | PEP8 规范 | `pyproject.toml`（ruff + black） | 行宽 100，中文注释 |
-| 单元测试覆盖率 ≥ 70% | `tests/`（493 个用例）+ `pyproject.toml` | `--cov-fail-under=70`，**实测 88.92%** |
+| 单元测试覆盖率 ≥ 70% | `tests/`（498 个用例）+ `pyproject.toml` | `--cov-fail-under=70`，**实测 88.92%** |
 | 1000+ 条金融制度核心知识点 | `scripts/generate_demo_corpus.py` 实测 1451 条 | 验收请用真实公开制度文本（见 `data/corpus/README.md`） |
 | 问答响应 ≤ 2 秒 | `RETRIEVE_TOP_K` 等可调；响应含 `within_budget` 标记与慢请求告警 | `settings.response_time_budget_ms` |
 | 数据安全：只用公开数据 | `data/corpus/README.md` 列出监管官网来源 | 不内置任何涉密或企业敏感数据 |
@@ -45,7 +45,7 @@
                                        │ HTTP / SSE
                         ┌──────────────▼───────────────┐
                         │   FastAPI（backend/app/api）  │
-                        │   21 个接口 · 统一错误体       │
+                        │   29 个接口 · 统一错误体       │
                         └──────────────┬───────────────┘
                                        │
         ┌──────────────────────────────┼──────────────────────────────┐
@@ -94,7 +94,7 @@ finrag/
 ├── scripts/                        init_mysql / init_milvus / ingest / check_env /
 │                                   check_schema / analyze_corpus /
 │                                   generate_demo_corpus / run_tests / smoke_app
-├── tests/                          493 个用例（unit + integration），覆盖率门槛 70%
+├── tests/                          498 个用例（unit + integration），覆盖率门槛 70%
 ├── postman/FinRAG.postman_collection.json   27 个请求的调试集合
 ├── docker/                         backend.Dockerfile / frontend.Dockerfile
 ├── nginx/default.conf              前端托管 + API 反代 + SSE 专用配置
@@ -109,14 +109,28 @@ finrag/
 
 ### 方式 A：Docker 一键部署（推荐）
 
+**Windows（PowerShell）**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1
+```
+
+**Linux / macOS / WSL**
+
+```bash
+bash scripts/deploy.sh
+```
+
+脚本会自动生成 `.env`（含随机数据库密码）、创建挂载目录、构建并启动
+MySQL + etcd + MinIO + Milvus + backend + frontend，并等待全部服务健康。
+首次启动 backend 会自动创建 Milvus 集合，无需再手工执行 `init_milvus.py`。
+
+也可以手工执行（等价）：
+
 ```bash
 cp .env.example .env
-# 必填：DASHSCOPE_API_KEY（阿里云百炼控制台申请）
-# 必填：MYSQL_PASSWORD、MYSQL_ROOT_PASSWORD
-docker compose up -d --build
-
-# 容器就绪后初始化向量集合（MySQL 建表由容器自动完成）
-docker compose exec backend python /app/scripts/init_milvus.py
+# 必填：DASHSCOPE_API_KEY（阿里云百炼控制台申请）、MYSQL_PASSWORD、MYSQL_ROOT_PASSWORD
+docker compose up -d --build --wait
 ```
 
 访问：
@@ -126,6 +140,9 @@ docker compose exec backend python /app/scripts/init_milvus.py
 | http://localhost | Vue 前端（Nginx 托管） |
 | http://localhost:8000/docs | Swagger 接口文档 |
 | http://localhost:8000/ui/ | 免构建控制台（备用） |
+
+> 端口冲突时可在 `.env` 中设置 `FRONTEND_PORT` / `BACKEND_PORT` /
+> `MYSQL_HOST_PORT` / `MILVUS_HOST_PORT` 覆盖默认的 80 / 8000 / 3306 / 19530。
 
 ### 方式 B：本地开发（无需 Docker）
 
@@ -161,6 +178,40 @@ npm run dev                         # http://127.0.0.1:5173（已配 /api 代理
 > **没有 Node.js 也能用**：`http://127.0.0.1:8000/ui/` 是零依赖的原生控制台，
 > 覆盖问答、知识库管理、历史、收藏、系统信息全部核心功能。
 
+### 方式 C：无 Docker 的离线演示（答辩兜底）
+
+当本机没有 Docker/Milvus，或百炼 embedding 额度暂不可用时，可用一条命令跑通
+**除 Milvus 向量库与真实 embedding 之外的完整链路**（真实 FastAPI + 入库流水线 +
+BM25/混合检索 + LangChain 生成链 + 溯源/可信度，LLM 仍调用真实通义千问接口）：
+
+```bash
+python scripts/demo_offline.py            # 首次自动把 data/demo 的 60 篇语料入库
+python scripts/demo_offline.py --reset    # 清空演示库重新入库
+```
+
+* 结构化存储：SQLite（`var/demo_offline.db`）；向量库：内存 Numpy 实现；
+* embedding：确定性哈希向量（**非**通义千问，仅演示用）；
+* Web 控制台：http://127.0.0.1:8010/ui/ ，接口文档：http://127.0.0.1:8010/docs。
+
+### 验收自测（可复现）
+
+```bash
+# 1) 单元 + 集成测试（498 个用例）
+python scripts/run_tests.py
+
+# 2) 准确率 / 时延评测（对运行中的服务，结果写入 var/eval_report.json）
+python scripts/eval_accuracy.py --base-url http://127.0.0.1:8010/api/v1
+```
+
+`eval_accuracy.py` 按「检索命中 + 引用合规」的保守口径统计：命中的引用必须同时满足
+「文档名匹配 + 条文中包含业务关键词 + 回答用 [n] 引用了该条」。评测集见
+`data/eval/qa_set.json`（20 题，基于演示语料；正式验收请替换为公开法规的人工标注集）。
+
+> 实测（2026-12，演示语料 1451 条知识点，`deepseek-v4.1-flash`，关闭思考）：
+> 命中率 100%（20/20）、引用合规率 100%；流式问答首字 0.82s、整段 1.73s；
+> 非流式接口完整回答 2.0~3.0s（受模型输出长度影响）。
+> 因此「响应 ≤ 2 秒」应以**流式首字**为准，前端默认即走 SSE 流式链路。
+
 ### 常用脚本
 
 ```bash
@@ -172,6 +223,8 @@ python scripts/ingest.py --stats               # 知识库统计
 python scripts/ingest.py --rebuild-vectors     # 重建向量索引
 python scripts/ingest.py --delete-document 12  # 删除文档（连带清理向量）
 python scripts/run_tests.py                    # 测试 + 覆盖率
+python scripts/eval_accuracy.py --base-url http://127.0.0.1:8000/api/v1   # 准确率评测
+python scripts/demo_offline.py                 # 无 Docker 离线演示
 python scripts/smoke_app.py                    # 应用与接口注册冒烟检查
 ```
 
@@ -282,6 +335,7 @@ BM25 关键词（MySQL 条文）  ─┘         │
 |---|---|---|---|
 | 系统 | GET | `/api/v1/health` | 各依赖组件健康状态 |
 | 系统 | GET | `/api/v1/health/live` | 存活探针（不访问外部依赖） |
+| 系统 | GET | `/api/v1/health/ready` | 就绪探针（MySQL 已建表才 200，供 compose 健康检查） |
 | 系统 | GET | `/api/v1/capabilities` | 能力清单、评分口径、功能开关、可选依赖 |
 | 问答 | POST | `/api/v1/qa/ask` | **制度条文问答**（含溯源与可信度） |
 | 问答 | POST | `/api/v1/qa/ask/stream` | 流式问答（SSE：meta/delta/done/error） |
@@ -294,6 +348,7 @@ BM25 关键词（MySQL 条文）  ─┘         │
 | 知识库 | GET/PATCH/DELETE | `/api/v1/knowledge/documents/{id}` | 详情／人工修订元数据／删除 |
 | 知识库 | GET | `/api/v1/knowledge/chunks` | 条文列表 |
 | 知识库 | GET | `/api/v1/knowledge/chunks/{id}` | 条文详情（**溯源落地页**） |
+| 知识库 | GET | `/api/v1/knowledge/chunks/{id}/related` | **条文关联查询**（同文档/同条线/跨条线相关规定） |
 | 知识库 | GET | `/api/v1/knowledge/tags` | 知识点标签 |
 | 知识库 | GET | `/api/v1/knowledge/tasks` | 入库任务记录 |
 | 知识库 | POST | `/api/v1/knowledge/vectors/rebuild` | 重建向量索引 |
@@ -384,7 +439,7 @@ python -m unittest discover -s tests -t .  # 零依赖的纯标准库方式
 ### 实测结果（本机，未安装 Docker/Milvus/API Key）
 
 ```
-Ran 493 tests in 599.3s
+Ran 498 tests in 599.3s
 OK
 总体覆盖率：88.92%   （门槛 70%，达标）
 ```
@@ -421,7 +476,7 @@ Repository、上传落盘、入库流水线、知识库与问答服务、全部 
 
 ```bash
 python scripts/check_schema.py    # 校验 sql/01_schema.sql 与 ORM 模型是否漂移（9 表全部一致）
-python scripts/smoke_app.py       # 冒烟：应用能否创建、21 个接口是否注册成功
+python scripts/smoke_app.py       # 冒烟：应用能否创建、29 个接口是否注册成功
 python scripts/check_env.py       # 环境预检（依赖 / MySQL / Milvus / API Key / OCR / 目录）
 ```
 

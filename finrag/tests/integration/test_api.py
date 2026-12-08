@@ -98,6 +98,14 @@ class TestSystemEndpoints(ApiTestCase):
         self.assertIn(payload["status"], ("ok", "degraded", "down"))
         self.assertIn("version", payload)
 
+    def test_ready_endpoint(self):
+        """就绪探针：库已建表时返回 200 与表数量。"""
+        response = self.client.get("/api/v1/health/ready")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["status"], "ready")
+        self.assertGreater(data["tables"], 0)
+
     def test_capabilities(self):
         """能力清单（业务接口，使用标准响应信封）。"""
         data = self.ok(self.client.get("/api/v1/capabilities"))
@@ -367,6 +375,14 @@ class TestKnowledgeEndpoints(ApiTestCase):
         self.assertEqual(data["remark"], "人工校核")
         self.assertEqual(data["status"], DocStatus.AMENDED.value)
 
+        # 时效状态变更必须同步到向量库过滤字段，否则已废止/已修订条文仍会被召回
+        chunk_ids = [
+            chunk.id for chunk in self.data["all_chunks"] if chunk.document_id == document_id
+        ]
+        self.assertTrue(chunk_ids)
+        for chunk_id in chunk_ids:
+            self.assertEqual(self.store.rows[chunk_id].status, DocStatus.AMENDED.value)
+
     def test_patch_document_invalid(self):
         """非法状态返回 400。"""
         document_id = self.data["document"].id
@@ -415,6 +431,27 @@ class TestKnowledgeEndpoints(ApiTestCase):
     def test_chunk_404(self):
         """不存在的条文返回 404。"""
         response = self.client.get("/api/v1/knowledge/chunks/999999")
+        self.assertEqual(response.status_code, 404)
+
+    def test_related_chunks(self):
+        """条文关联查询：返回不包含自身的相关条文，并标注关联原因。"""
+        listing = self.ok(self.client.get("/api/v1/knowledge/chunks", params={"limit": 5}))
+        chunk_id = listing["items"][0]["id"]
+        data = self.ok(
+            self.client.get(
+                f"/api/v1/knowledge/chunks/{chunk_id}/related", params={"limit": 3}
+            )
+        )
+        self.assertIsInstance(data, list)
+        self.assertLessEqual(len(data), 3)
+        for item in data:
+            self.assertNotEqual(item["id"], chunk_id)
+            self.assertTrue(item["relation"])
+            self.assertIn("score", item)
+
+    def test_related_chunks_404(self):
+        """对不存在的条文做关联查询返回 404。"""
+        response = self.client.get("/api/v1/knowledge/chunks/999999/related")
         self.assertEqual(response.status_code, 404)
 
     def test_tags_and_tasks(self):

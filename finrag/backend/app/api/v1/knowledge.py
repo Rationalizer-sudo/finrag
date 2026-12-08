@@ -17,6 +17,7 @@ from app.schemas.knowledge import (
     IngestTaskOut,
     IngestTextRequest,
     KnowledgeStats,
+    RelatedChunkOut,
     TagOut,
 )
 
@@ -179,6 +180,24 @@ def list_chunks(
 def get_chunk(chunk_id: int, db: DbSession, service: KbService) -> ApiResponse[ChunkOut]:
     """按主键获取条文正文，问答引用链接即指向此处。"""
     return ApiResponse.ok(service.get_chunk(db, chunk_id))
+
+
+@router.get(
+    "/chunks/{chunk_id}/related",
+    response_model=ApiResponse[List[RelatedChunkOut]],
+    summary="条文关联查询",
+)
+def related_chunks(
+    chunk_id: int,
+    db: DbSession,
+    service: KbService,
+    limit: int = Query(default=5, ge=1, le=20),
+    mode: Optional[str] = Query(default=None, description="vector / bm25 / hybrid"),
+) -> ApiResponse[List[RelatedChunkOut]]:
+    """查询与指定条文相关的其他制度条文（同文档 / 同条线 / 跨条线相关规定）。"""
+    return ApiResponse.ok(
+        service.related_chunks(db, chunk_id, limit=limit, mode=mode)
+    )
 
 
 # ---------------------------------------------------------------- 标签 / 任务 / OCR
